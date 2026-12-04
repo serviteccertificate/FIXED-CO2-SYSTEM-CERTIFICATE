@@ -160,8 +160,13 @@
   td.delcell{border:0;}
   .rowdel{cursor:pointer;color:#dc2626;font-weight:bold;border:0;background:transparent;font-size:13px;line-height:1;}
   .rowsbody tr.pbreak td{border-bottom:2.5px dashed #2563eb;}
-  .rowsbody tr.xhdr{display:none;}
-  tr.pgmark{display:none;}
+  /* หัวหน้าต่อเนื่อง (โลโก้ + PAGE N OF M + NAME OF VESSEL / REF. CERT / TYPE OF GAS / TEMPERATURE + หัวคอลัมน์)
+     แสดงทั้งบนจอและตอนพิมพ์ ทุกครั้งที่ขึ้นหน้าใหม่ */
+  .rowsbody tr.xhdr{display:table-row;}
+  tr.pgmark{display:table-row;}
+  @media screen{ tr.conthdr > td{border-top:2.5px dashed #2563eb !important;} }
+  @media print{ tr.conthdr > td{border-top:0 !important;} }
+  body.previewmode tr.conthdr > td{border-top:0 !important;}
   tr.pgmark > td{border:0!important;text-align:right;font-weight:bold;font-size:10pt;letter-spacing:.5px;padding:1px 4px 6px;background:transparent;}
   tr.pgmark > td table td{border:1px solid var(--line)!important;}
 
@@ -301,6 +306,7 @@
     .page > .footer{margin-top:14px;}
     .page:last-child{page-break-after:auto;}
     input,textarea,select{border:0 !important;background:transparent !important;-webkit-appearance:none;appearance:none;color:#000;}
+    input:focus,textarea:focus,select:focus{outline:none !important;}
     table.cyl td input{font-size:9pt;}
     .delcol,td.delcell{display:none !important;}
     .rowsbody tr.pbreak{break-after:page;page-break-after:always;}
@@ -1129,15 +1135,15 @@
     var tbl='<table class="vesselinfo" style="margin-bottom:4px;width:100%">'+
       '<tr>'+
         '<td class="lbl" style="width:19%">NAME OF VESSEL :</td>'+
-        '<td class="val" style="width:35.9%">'+esc(vName)+'</td>'+
+        '<td class="val" style="width:35.9%" data-vf="vessel">'+esc(vName)+'</td>'+
         '<td class="lbl" style="width:11%">REF. CERTIFICATE NO. :</td>'+
-        '<td class="val" style="width:34.1%">'+esc(vRef)+'</td>'+
+        '<td class="val" style="width:34.1%" data-vf="refcert">'+esc(vRef)+'</td>'+
       '</tr>'+
       '<tr>'+
         '<td class="lbl">TYPE OF GAS :</td>'+
-        '<td class="val" style="font-weight:bold">'+esc(vGas)+'</td>'+
+        '<td class="val" style="font-weight:bold" data-vf="gas">'+esc(vGas)+'</td>'+
         '<td class="lbl">TEMPERATURE :</td>'+
-        '<td class="val" style="font-weight:bold">'+esc(vTemp)+'</td>'+
+        '<td class="val" style="font-weight:bold" data-vf="temp">'+esc(vTemp)+'</td>'+
       '</tr>'+
     '</table>';
     // Wrap in a <tr><td colspan=9> so it lives inside the cyl table
@@ -1145,6 +1151,12 @@
     tr.className='pgmark xhdr';
     tr.innerHTML='<td colspan="9" style="padding:0;border:0;font-weight:normal;font-size:8pt;text-align:left;letter-spacing:0">'+tbl+'</td>';
     return tr;
+  }
+  /* อัปเดตข้อมูลเรือในหัวของทุกหน้าต่อเนื่องให้ตรงกับหน้า 2 ทันที */
+  function refreshVesselClones(){
+    function v(id){var e=document.getElementById(id);return e?(e.value||''):'';}
+    var map={vessel:v('f_vessel'),refcert:v('f_refcert'),gas:v('f_gas'),temp:v('f_temp')};
+    document.querySelectorAll('[data-vf]').forEach(function(td){td.textContent=map[td.getAttribute('data-vf')];});
   }
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
@@ -1631,6 +1643,7 @@
       if(u!==el.value){el.value=u;try{el.setSelectionRange(s,s);}catch(_){}}
       if(el.classList.contains('hydrocell')&&__menuInput===el)renderMenu(el.value);
       if(el.id==='f_vessel'||el.id==='f_refcert')syncHeaderDisplays();
+      if(el.id==='f_gas'||el.id==='f_temp')refreshVesselClones();
     });
     FIELDS.forEach(function(f){var el=document.getElementById(f);if(el)el.addEventListener('input',scheduleSave);});
     var smSel=document.getElementById('f_shipmaster');if(smSel)smSel.addEventListener('change',syncHeaderDisplays);
@@ -1652,7 +1665,7 @@
     (function(){var t=document.getElementById('f_ref_type');if(t)t.setAttribute('data-prev',t.value);document.querySelectorAll('.p1-refline input.autow').forEach(autosizeName);})();
     stretchRows();
     window.addEventListener('resize',function(){clearTimeout(window.__stretchT);window.__stretchT=setTimeout(stretchRows,200);});
-    window.addEventListener('beforeprint',function(){stretchRows();fitAllRemarks();sizeCertAct();});
+    window.addEventListener('beforeprint',function(){applyBreaks();refreshVesselClones();stretchRows();fitAllRemarks();sizeCertAct();});
     window.addEventListener('resize',function(){clearTimeout(window.__fitT);window.__fitT=setTimeout(fitAllRemarks,200);});
     window.addEventListener('afterprint',stretchRows);
     try{
