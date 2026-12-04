@@ -154,6 +154,8 @@
   td.pilothdr select.pilotn:disabled{color:inherit;opacity:1;-webkit-text-fill-color:currentColor;cursor:default;}
   @media print{td.pilothdr select.pilotn{border-bottom:0;background-image:none;padding:0;}}
   body.previewmode td.pilothdr select.pilotn{border-bottom:0!important;background-image:none!important;padding:0;}
+  /* ไม่มีถัง Pilot: ซ่อนหัวตาราง PILOT + แถว Pilot + ข้อความ "AND .. PILOT CYLINDERS" */
+  body.nopilot #theadB,body.nopilot #rowsB,body.nopilot .certPilot{display:none !important;}
   .delcol{width:18px;border:0 !important;background:#fff;}
   td.delcell{border:0;}
   .rowdel{cursor:pointer;color:#dc2626;font-weight:bold;border:0;background:transparent;font-size:13px;line-height:1;}
@@ -345,6 +347,7 @@
     · หน้าถัดไปทุก
     <input id="f_break2" type="number" min="1" value="32" oninput="applyBreaks();scheduleSave();">
   </span>
+  <label><input id="opt_pilot" type="checkbox" checked onchange="setPilot(this.checked);scheduleSave();"> 🧯 มีตารางถัง Pilot (เอาติ๊กออก = ตัดคอลัมน์ Pilot ออก)</label>
   <label><input id="opt_pen" type="checkbox" onchange="setPen(this.checked);scheduleSave();"> ✏️ โหมดเขียน (ขยายช่องสำหรับปากกา)</label>
   <span class="optnote">เส้นประน้ำเงิน = จุดตัดหน้า · รายการนับรวม A+B ตามลำดับ</span>
 </div>
@@ -572,8 +575,8 @@
     </table>
 
     <div class="p2-certify">
-      <b class="lbl">CERTIFIED</b> THAT THE <input id="f_qty_co2" style="width:90px" placeholder="QTY"> CO<sub>2</sub> CYLINDERS AND
-      <input id="f_qty_pilot" style="width:90px" placeholder="QTY"> PILOT <span id="pilotGasEcho">CO<sub>2</sub></span> CYLINDERS ENUMERATED ABOVE<br>
+      <b class="lbl">CERTIFIED</b> THAT THE <input id="f_qty_co2" style="width:90px" placeholder="QTY"> CO<sub>2</sub> CYLINDERS<span class="certPilot"> AND
+      <input id="f_qty_pilot" style="width:90px" placeholder="QTY"> PILOT <span id="pilotGasEcho">CO<sub>2</sub></span> CYLINDERS</span> ENUMERATED ABOVE<br>
       HAD BEEN INSPECTED, REFILLED, HYDROSTATIC TESTED AND <select id="f_verify" class="verifysel" onchange="fitVerify();scheduleSave()"><option value="LEVEL INDICATED">LEVEL INDICATED</option><option value="WEIGHED">WEIGHED</option></select> BY THIS WORKSHOP
     </div>
 
@@ -899,7 +902,7 @@
     tDel.innerHTML='<button class="rowdel" title="ลบแถว">✕</button>';
     tDel.querySelector('button').onclick=function(){
       var n=tr.querySelector('.no')?tr.querySelector('.no').textContent:'';
-      if(confirm('ต้องการลบรายการที่ '+n+' (ตาราง '+sec+') ใช่หรือไม่?')){tr.remove();renumber();scheduleSave();}
+      if(confirm('ต้องการลบรายการที่ '+n+' (ตาราง '+sec+') ใช่หรือไม่?')){tr.remove();if(sec==='B'&&sectionRows('B').length===0){setPilot(false);}else{renumber();}scheduleSave();}
     };
     tr.appendChild(tDel);
     tr.querySelectorAll('[data-col]').forEach(function(el){
@@ -932,12 +935,22 @@
 
   function addRow(sec,n){
     n=n||1;
+    if(sec==='B'&&!pilotOn()){var oc=document.getElementById('opt_pilot');oc.checked=true;document.body.classList.remove('nopilot');}
     var body=document.getElementById(sec==='A'?'rowsA':'rowsB');
     for(var i=0;i<n;i++)body.appendChild(makeRow(sec));
     renumber();scheduleSave();
     setTimeout(stretchRows,50);
   }
 
+  /* เปิด/ปิด ตารางถัง Pilot — ปิดแล้วแถว Pilot จะไม่ถูกพิมพ์และไม่นับในการจัดหน้า (ข้อมูลยังเก็บไว้ เปิดกลับมาได้) */
+  function pilotOn(){var c=document.getElementById('opt_pilot');return !c||c.checked;}
+  function setPilot(on){
+    var c=document.getElementById('opt_pilot');if(c)c.checked=!!on;
+    document.body.classList.toggle('nopilot',!on);
+    if(on&&sectionRows('B').length===0){document.getElementById('rowsB').appendChild(makeRow('B'));}
+    renumber();
+    setTimeout(stretchRows,50);
+  }
   function sectionRows(sec){return document.querySelectorAll((sec==='A'?'#rowsA':'#rowsB')+' > tr:not(.xhdr)');}
 
   function renumber(){
@@ -951,7 +964,7 @@
   /* Stretch cylinder rows to fill the full page height on page2 (only when content fits on one page = no pbreak) */
   function stretchRows(){
     var page2=document.getElementById('page2'); if(!page2) return;
-    var allRows=[].slice.call(document.querySelectorAll('#rowsA > tr:not(.xhdr):not(.pgmark),#rowsB > tr:not(.xhdr):not(.pgmark)'));
+    var allRows=[].slice.call(document.querySelectorAll('#rowsA > tr:not(.xhdr):not(.pgmark)'+(pilotOn()?',#rowsB > tr:not(.xhdr):not(.pgmark)':'')));
     if(allRows.length===0) return;
     // Reset heights first
     allRows.forEach(function(r){r.style.height='';});
@@ -984,6 +997,10 @@
     // many rows land on the last page.
     var firstGroupCount = groups.length > 0 ? groups[0].rows.length : allRows.length;
     var uniformH = Math.floor(rowAreaFull / firstGroupCount);
+    // ถังน้อย (เช่น 2-5 ถัง) ไม่ยืดแถวจนสูงผิดปกติ: จำกัดความสูงแถวไม่เกินขนาดมาตรฐาน
+    // (เท่ากับแถวของฟอร์มปกติ 14 CO2 + 8 Pilot) ที่เหลือเป็นพื้นที่ว่างเหนือส่วนเซ็น
+    var maxH = Math.floor(ROW_MM[density()]*1.6*96/25.4);
+    if(uniformH > maxH) uniformH = maxH;
     // Apply same height to every row on every page
     if(uniformH >= minH) allRows.forEach(function(r){ if(!r.classList.contains('tight')) r.style.height=uniformH+'px'; });
     stretchShortPages(groups);
@@ -1074,7 +1091,7 @@
   function combined(){
     var out=[];
     sectionRows('A').forEach(function(tr){out.push({tr:tr,sec:'A'});});
-    sectionRows('B').forEach(function(tr){out.push({tr:tr,sec:'B'});});
+    if(pilotOn())sectionRows('B').forEach(function(tr){out.push({tr:tr,sec:'B'});});
     return out;
   }
 
@@ -1238,6 +1255,7 @@
     d.opt.density=document.getElementById('opt_density').value;
     d.opt.auto=document.getElementById('opt_auto').checked;
     d.opt.pen=document.getElementById('opt_pen').checked;
+    d.opt.pilot=pilotOn();
     ['A','B'].forEach(function(sec){
       sectionRows(sec).forEach(function(tr){
         var row={};
@@ -1263,6 +1281,8 @@
     (d.rowsA&&d.rowsA.length?d.rowsA:Array.from({length:14},function(){return {};})).forEach(function(r){bodyA.appendChild(makeRow('A',r));});
     var bodyB=document.getElementById('rowsB');bodyB.innerHTML='';
     (d.rowsB&&d.rowsB.length?d.rowsB:Array.from({length:8},function(){return {};})).forEach(function(r){bodyB.appendChild(makeRow('B',r));});
+    var pil=!(d.opt&&d.opt.pilot===false);
+    var pc=document.getElementById('opt_pilot');if(pc)pc.checked=pil;document.body.classList.toggle('nopilot',!pil);
     renumber();
     syncHeaderDisplays();
     setTimeout(stretchRows,50);
@@ -1336,6 +1356,7 @@
     document.getElementById('opt_pen').checked=false;setPen(false);
     buildChecklist();
     document.getElementById('rowsA').innerHTML='';document.getElementById('rowsB').innerHTML='';
+    document.getElementById('opt_pilot').checked=true;document.body.classList.remove('nopilot');
     addRow('A',14);addRow('B',8);
     syncHeaderDisplays();
     scheduleSave();
@@ -1536,6 +1557,7 @@
     setYearDefaults();
     buildChecklist();
     document.getElementById('rowsA').innerHTML='';document.getElementById('rowsB').innerHTML='';
+    document.getElementById('opt_pilot').checked=true;document.body.classList.remove('nopilot');
     addRow('A',14);addRow('B',8);
     syncHeaderDisplays();
     cstatus('ฟอร์มใหม่พร้อมแล้ว ✓');closeCertList();window.scrollTo(0,0);
