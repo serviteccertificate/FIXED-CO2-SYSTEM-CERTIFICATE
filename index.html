@@ -168,6 +168,11 @@
   .p2-certify{font-weight:bold;font-size:8pt;margin-top:8px;line-height:1.4;}
   .p2-certify input{display:inline-block;width:auto;min-width:90px;text-align:center;font-weight:bold;background:transparent;border:0;border-bottom:1px solid #888;}
   .p2-certify b.lbl{text-decoration:underline;}
+  .p2-certify input.certact{min-width:40px;font-size:8pt;text-align:left;border-bottom:1.5px dashed #1b4fa0;cursor:pointer;padding:0 2px;}
+  .p2-certify input.certact::placeholder{color:#9bb4d4;font-weight:normal;}
+  @media print{.p2-certify input.certact{border-bottom:0 !important;padding:0;}.p2-certify input.certact::placeholder{color:transparent;}}
+  body.previewmode .p2-certify input.certact{border-bottom:0 !important;padding:0;}
+  body.previewmode .p2-certify input.certact::placeholder{color:transparent;}
   .p2-certify select.verifysel{display:inline-block;width:calc(var(--vw,78px) + 15px);border:0;border-bottom:1.5px dashed #1b4fa0;
     background:transparent;font:inherit;font-weight:bold;font-size:8pt;color:inherit;cursor:pointer;
     -webkit-appearance:none;appearance:none;padding:0 13px 0 2px;text-align-last:left;vertical-align:baseline;
@@ -577,7 +582,7 @@
     <div class="p2-certify">
       <b class="lbl">CERTIFIED</b> THAT THE <input id="f_qty_co2" style="width:90px" placeholder="QTY"> CO<sub>2</sub> CYLINDERS<span class="certPilot"> AND
       <input id="f_qty_pilot" style="width:90px" placeholder="QTY"> PILOT <span id="pilotGasEcho">CO<sub>2</sub></span> CYLINDERS</span> ENUMERATED ABOVE<br>
-      HAD BEEN INSPECTED, REFILLED, HYDROSTATIC TESTED AND <select id="f_verify" class="verifysel" onchange="fitVerify();scheduleSave()"><option value="LEVEL INDICATED">LEVEL INDICATED</option><option value="WEIGHED">WEIGHED</option></select> BY THIS WORKSHOP
+      HAD BEEN <input id="f_certact" class="certact" value="INSPECTED, REFILLED, HYDROSTATIC TESTED" placeholder="▾ เลือก / พิมพ์" autocomplete="off" spellcheck="false"> AND <select id="f_verify" class="verifysel" onchange="fitVerify();scheduleSave()"><option value="LEVEL INDICATED">LEVEL INDICATED</option><option value="WEIGHED">WEIGHED</option></select> BY THIS WORKSHOP
     </div>
 
     <div class="sign">
@@ -730,16 +735,30 @@
   var HYDRO=["PASS","FAIL","N/A"];
   var REMARKS_OPTS=["INSPECTED","HYDRO TESTED","REFILLED","PASSED"];
   /* แยกค่าในช่อง REMARKS เป็นรายการ (คั่นด้วย /) */
-  function rmkParts(v){return String(v||'').split('/').map(function(x){return x.trim();}).filter(Boolean);}
+  /* ข้อความใต้ตาราง: HAD BEEN ____ AND LEVEL INDICATED — เลือกได้หลายข้อ + พิมพ์เพิ่มเองได้ (คั่นด้วย ,) */
+  var CERT_OPTS=["INSPECTED","REFILLED","HYDROSTATIC TESTED","PRESSURE TESTED","RECHARGED","VISUALLY INSPECTED"];
+  function isMulti(opts){return opts===REMARKS_OPTS||opts===CERT_OPTS;}
+  function multiSep(opts){return opts===CERT_OPTS?',':'/';}
+  function sizeCertAct(el){
+    el=el||document.getElementById('f_certact');if(!el)return;
+    var cs=getComputedStyle(el);
+    __fitCtx.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+    var w=__fitCtx.measureText((el.value||el.placeholder||'').toUpperCase()).width+(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+3;
+    var max=el.parentElement?el.parentElement.clientWidth*0.7:400;
+    el.style.width=Math.max(40,Math.min(max,Math.ceil(w)))+'px';
+  }
+  function fitMulti(el){if(!el)return;if(el.id==='f_certact')sizeCertAct(el);else fitRemark(el);}
+  function rmkParts(v,sep){return String(v||'').split(sep||'/').map(function(x){return x.trim();}).filter(Boolean);}
   /* สลับเลือก/ยกเลิกหัวข้อ แล้วเรียงใหม่ตามลำดับมาตรฐาน + ต่อท้ายด้วยข้อความที่พิมพ์เพิ่มเอง */
-  function rmkToggle(el,opt){
-    var parts=rmkParts(el.value);
+  function rmkToggle(el,opt,opts){
+    opts=opts||REMARKS_OPTS;var sep=multiSep(opts);
+    var parts=rmkParts(el.value,sep);
     var up=parts.map(function(x){return x.toUpperCase();});
     var on=up.indexOf(opt)>=0;
-    var std=REMARKS_OPTS.filter(function(o){return o===opt?!on:up.indexOf(o)>=0;});
-    var extra=parts.filter(function(x){return REMARKS_OPTS.indexOf(x.toUpperCase())<0;});
-    el.value=std.concat(extra).join(' / ');
-    fitRemark(el);scheduleSave();
+    var std=opts.filter(function(o){return o===opt?!on:up.indexOf(o)>=0;});
+    var extra=parts.filter(function(x){return opts.indexOf(x.toUpperCase())<0;});
+    el.value=std.concat(extra).join(sep==='/'?' / ':', ');
+    fitMulti(el);scheduleSave();
   }
   /* ย่อขนาดตัวอักษรช่อง REMARKS อัตโนมัติให้ข้อความพอดีความกว้างช่อง (ไม่ล้นออกนอกช่อง) */
   var __fitCtx=document.createElement('canvas').getContext('2d');
@@ -759,7 +778,7 @@
   var FIELDS=["f_shipmaster","f_year","f_month","f_date","f_vessel","f_imo","f_refcert","f_place","f_flag","f_class",
     "f_manufacturer","f_main_cyl_cap","f_pilot_cyl_cap","f_dist_lines","f_cyl_test_date","f_hose_date","f_valve_test_date","f_protection_space",
     "f_remark","f_ref_type","f_ref_brand","f_ref_model","f_indicator_sn","f_workshop","f_workshop_place",
-    "f_gas","f_temp","f_qty_co2","f_qty_pilot","f_pilot_gas","f_verify",
+    "f_gas","f_temp","f_qty_co2","f_qty_pilot","f_pilot_gas","f_certact","f_verify",
     "f_insp_name","f_insp_role","f_insp_date","f_appr_name","f_appr_role","f_appr_date","f_break","f_break2"];
   var KEY="fixedco2_cert_data";
   var saveTimer=null;
@@ -837,21 +856,21 @@
     var m=buildMenu();
     var f=(__menuFilter?(filter||''):'').toUpperCase().trim();
     var items=(__menuOpts||[]).filter(function(x){return !f||x.toUpperCase().indexOf(f)>=0;});
-    m.classList.toggle('rmk',__menuOpts===REMARKS_OPTS);
-    if(__menuOpts===REMARKS_OPTS){
-      var el=__menuInput, up=rmkParts(el&&el.value).map(function(x){return x.toUpperCase();});
-      m.innerHTML='<div class="rmkhead">REMARKS · เลือกได้หลายข้อ / พิมพ์เพิ่มเองได้</div>'+
-        REMARKS_OPTS.map(function(x){var on=up.indexOf(x)>=0;
+    m.classList.toggle('rmk',isMulti(__menuOpts));
+    if(isMulti(__menuOpts)){
+      var OP=__menuOpts, el=__menuInput, up=rmkParts(el&&el.value,multiSep(OP)).map(function(x){return x.toUpperCase();});
+      m.innerHTML='<div class="rmkhead">'+(OP===CERT_OPTS?'HAD BEEN … ':'REMARKS ')+'· เลือกได้หลายข้อ / พิมพ์เพิ่มเองได้</div>'+
+        OP.map(function(x){var on=up.indexOf(x)>=0;
           return '<div class="rmkopt'+(on?' on':'')+'" data-v="'+x+'"><span class="rmkbox">'+(on?'✓':'')+'</span>'+x+'</div>';}).join('')+
         '<div class="rmkact"><span data-a="clear">ล้าง</span><span data-a="done">✓ เสร็จ</span></div>';
       m.querySelectorAll('.rmkopt').forEach(function(d){
-        var go=function(ev){ev.preventDefault();if(!__menuInput)return;rmkToggle(__menuInput,d.getAttribute('data-v'));renderMenu();};
+        var go=function(ev){ev.preventDefault();if(!__menuInput)return;rmkToggle(__menuInput,d.getAttribute('data-v'),OP);renderMenu();};
         d.addEventListener('mousedown',go);
         d.addEventListener('touchend',go,{passive:false});
       });
       m.querySelectorAll('.rmkact span').forEach(function(b){
         var go=function(ev){ev.preventDefault();if(!__menuInput)return;
-          if(b.getAttribute('data-a')==='clear'){__menuInput.value='';fitRemark(__menuInput);scheduleSave();renderMenu();}
+          if(b.getAttribute('data-a')==='clear'){__menuInput.value='';fitMulti(__menuInput);scheduleSave();renderMenu();}
           else{var e=__menuInput;hideMenu();e.blur();}};
         b.addEventListener('mousedown',go);
         b.addEventListener('touchend',go,{passive:false});
@@ -1271,7 +1290,7 @@
     reflectPilotGas();
     fitVerify();
     applyChecklist(d.checklist);
-    document.querySelectorAll('input.namefld,.p1-refline input.autow').forEach(autosizeName);
+    document.querySelectorAll('input.namefld,.p1-refline input.autow').forEach(autosizeName);sizeCertAct();
     var dens=(d.opt&&d.opt.density)||'normal';
     var ds=document.getElementById('opt_density');if(ds)ds.value=dens;setDensity(dens);
     var auto=!(d.opt&&d.opt.auto===false);
@@ -1596,6 +1615,7 @@
   function setYearDefaults(){
     var y=curYear();
     var yEl=document.getElementById('f_year');if(yEl)yEl.value=y;
+    var ca=document.getElementById('f_certact');if(ca&&!ca.value){ca.value='INSPECTED, REFILLED, HYDROSTATIC TESTED';sizeCertAct(ca);}
     var cEl=document.getElementById('f_refcert');if(cEl)cEl.value='FSE – XXX / '+y;
     var e=refEls();if(e.t){var d=REF_DEFAULTS['PORTABLE LIQUID LEVEL INDICATOR'];e.t.value='PORTABLE LIQUID LEVEL INDICATOR';e.t.setAttribute('data-prev',e.t.value);
       if(!e.b.value)e.b.value=d.brand;if(!e.m.value)e.m.value=d.model;if(!e.s.value)e.s.value=d.sn;[e.b,e.m,e.s].forEach(autosizeName);}
@@ -1616,6 +1636,13 @@
     var smSel=document.getElementById('f_shipmaster');if(smSel)smSel.addEventListener('change',syncHeaderDisplays);
     document.querySelectorAll('input.namefld').forEach(function(el){el.addEventListener('input',function(){autosizeName(el);});autosizeName(el);});
     document.querySelectorAll('.p1-refline input.autow').forEach(function(el){el.addEventListener('input',function(){autosizeName(el);});});
+    (function(){var ca=document.getElementById('f_certact');if(!ca)return;
+      var open=function(){showMenu(ca,CERT_OPTS,false);};
+      ca.addEventListener('focus',open);ca.addEventListener('click',open);
+      ca.addEventListener('touchend',function(ev){ev.preventDefault();ca.focus();open();},{passive:false});
+      ca.addEventListener('blur',function(){setTimeout(function(){hideMenu(ca);},150);});
+      ca.addEventListener('input',function(){sizeCertAct(ca);if(__menuInput===ca)renderMenu();});
+      sizeCertAct(ca);})();
     syncManual();window.__editRow=null;
     if(getCloudUrl())cstatus('เชื่อมต่อ Google Sheet แล้ว ✓');
     var loaded=await loadStore();
@@ -1625,7 +1652,7 @@
     (function(){var t=document.getElementById('f_ref_type');if(t)t.setAttribute('data-prev',t.value);document.querySelectorAll('.p1-refline input.autow').forEach(autosizeName);})();
     stretchRows();
     window.addEventListener('resize',function(){clearTimeout(window.__stretchT);window.__stretchT=setTimeout(stretchRows,200);});
-    window.addEventListener('beforeprint',function(){stretchRows();fitAllRemarks();});
+    window.addEventListener('beforeprint',function(){stretchRows();fitAllRemarks();sizeCertAct();});
     window.addEventListener('resize',function(){clearTimeout(window.__fitT);window.__fitT=setTimeout(fitAllRemarks,200);});
     window.addEventListener('afterprint',stretchRows);
     try{
